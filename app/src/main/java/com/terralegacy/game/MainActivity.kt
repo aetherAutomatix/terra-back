@@ -15,6 +15,8 @@ class MainActivity : Activity() {
             startActivity(Intent(this, PartyActivity::class.java))
         }
         setContentView(R.layout.activity_main)
+        findViewById<TextView>(R.id.version).text =
+            "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
         findViewById<Button>(R.id.btnMissions).setOnClickListener {
             startActivity(Intent(this, MissionsActivity::class.java))

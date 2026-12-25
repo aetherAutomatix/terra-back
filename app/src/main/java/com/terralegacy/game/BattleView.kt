@@ -50,6 +50,7 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     private val hpBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val hpPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true; alpha = 110 }
     private val zonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#E74C3C")
         alpha = 90
@@ -129,10 +130,17 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             borderPaint.color = if (tile.kind == TileKind.ENEMY) Color.parseColor("#E74C3C") else Color.WHITE
             canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, borderPaint)
 
+            // Pendant le drag, le perso déplacé est visible sur la dernière case du chemin
+            // (et sa case d'origine est atténuée)
+            val isDraggedOrigin = path.isNotEmpty() && cell == path.first()
             val portrait = portraitOf(unit.def.id)
             if (portrait != null) {
                 val pad = size * 0.10f
-                canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), bitmapPaint)
+                if (isDraggedOrigin) {
+                    canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), dimPaint)
+                } else {
+                    canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), bitmapPaint)
+                }
             } else {
                 canvas.drawText(unit.def.icon, left + size / 2, top + size / 2 + 20, iconPaint)
             }
@@ -164,10 +172,28 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             }
         }
 
-        // Compte à rebours du mouvement (2 s) en haut à droite
+        // Perso déplacé visible sur la dernière case du chemin pendant le drag
+        if (path.isNotEmpty()) {
+            val startTile = e.board.tileAt(path.first())
+            if (startTile?.kind == TileKind.PLAYER) {
+                val bmp = portraitOf(e.party[startTile.unitIndex].def.id)
+                if (bmp != null) {
+                    val cell = path.last()
+                    val pad = size * 0.10f
+                    canvas.drawBitmap(
+                        bmp, null,
+                        RectF(offX + cell.x * size + pad, offY + cell.y * size + pad,
+                            offX + (cell.x + 1) * size - pad, offY + (cell.y + 1) * size - pad - size * 0.12f),
+                        bitmapPaint,
+                    )
+                }
+            }
+        }
+
+        // Compte à rebours du mouvement (2 s), affiché dans le coin supérieur droit de la vue
         if (path.isNotEmpty()) {
             val remaining = ((moveDeadlineMs - android.os.SystemClock.uptimeMillis()) / 1000f).coerceAtLeast(0f)
-            canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 90, offY - 10, orderPaint)
+            canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 100, offY + 40, orderPaint)
         }
 
         // Chemin tracé : ligne blanche + numéros d'ordre
