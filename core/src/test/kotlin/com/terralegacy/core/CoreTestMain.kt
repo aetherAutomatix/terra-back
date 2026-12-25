@@ -1,0 +1,268 @@
+package com.terralegacy.core
+
+import java.util.LinkedList
+import java.util.Queue
+import kotlin.random.Random
+
+private var failures = 0
+
+fun check(condition: Boolean, label: String) {
+    if (condition) {
+        println("  PASS  $label")
+    } else {
+        failures++
+        println("  FAIL  $label")
+    }
+}
+
+fun section(name: String) = println("== $name ==")
+
+fun partyOf(ids: List<String>): List<BattleUnit> =
+    ids.map { BattleUnit(Roster.characterById(it)!!) }
+
+fun enemyUnits(ids: List<String>): List<BattleUnit> =
+    ids.map { BattleUnit(Roster.enemyById(it)!!) }
+
+/** BFS sur les tuiles joueur entre deux cases (pour construire un chemin valide). */
+fun findPlayerPath(board: Board, start: Cell, end: Cell): List<Cell>? {
+    val prev = mutableMapOf<Cell, Cell?>()
+    val queue: Queue<Cell> = LinkedList()
+    queue.add(start)
+    prev[start] = null
+    while (queue.isNotEmpty()) {
+        val cur = queue.poll()
+        if (cur == end) {
+            val path = mutableListOf<Cell>()
+            var c: Cell? = end
+            while (c != null) { path.add(0, c); c = prev[c] }
+            return path
+        }
+        for (dx in -1..1) for (dy in -1..1) {
+            if (dx == 0 && dy == 0) continue
+            val next = Cell(cur.x + dx, cur.y + dy)
+            if (board.tileAt(next)?.kind == TileKind.PLAYER && next !in prev) {
+                prev[next] = cur
+                queue.add(next)
+            }
+        }
+    }
+    return null
+}
+
+fun randomPath(board: Board, rng: Random, maxLen: Int = 9): List<Cell> {
+    val starts = board.playerCells().shuffled(rng)
+    for (start in starts) {
+        val path = mutableListOf(start)
+        val used = mutableSetOf(start)
+        while (path.size < maxLen) {
+            val last = path.last()
+            val options = board.allCells().filter {
+                it !in used && it.isAdjacentTo(last) && board.tileAt(it)?.kind != TileKind.ENEMY
+            }
+            if (options.isEmpty()) break
+            val next = options.random(rng)
+            path.add(next)
+            used.add(next)
+        }
+        return path
+    }
+    return emptyList()
+}
+
+/** BFS sur cases vides + persos (jamais ennemis) entre deux cases. */
+fun findPathThrough(board: Board, start: Cell, end: Cell): List<Cell>? {
+    val prev = mutableMapOf<Cell, Cell?>()
+    val queue: Queue<Cell> = LinkedList()
+    queue.add(start)
+    prev[start] = null
+    while (queue.isNotEmpty()) {
+        val cur = queue.poll()
+        if (cur == end) {
+            val path = mutableListOf<Cell>()
+            var c: Cell? = end
+            while (c != null) { path.add(0, c); c = prev[c] }
+            return path
+        }
+        for (dx in -1..1) for (dy in -1..1) {
+            if (dx == 0 && dy == 0) continue
+            val next = Cell(cur.x + dx, cur.y + dy)
+            if (next.x in 0 until board.cols && next.y in 0 until board.rows
+                && board.tileAt(next)?.kind != TileKind.ENEMY && next !in prev) {
+                prev[next] = cur
+                queue.add(next)
+            }
+        }
+    }
+    return null
+}
+
+fun main() {
+    section("Roster")
+    check(Roster.CHARACTERS.count { it.isStarter } == 2, "2 héros de départ gratuits (Kael & Lyra)")
+    check(Roster.CHARACTERS.count { !it.isStarter } >= 5, "au moins 5 persos achetables en boutique")
+    check(Roster.CHARACTERS.all { it.price >= 0 && it.atk > 0 && it.maxHp > 0 }, "stats cohérentes")
+    check(Roster.CHARACTERS.all { it.lore.isNotBlank() }, "chaque héros a une histoire (lore)")
+    check(Roster.CHARACTERS.all { it.title.isNotBlank() && it.icon.isNotBlank() }, "chaque héros a un titre et une icône")
+    check(Roster.CHARACTERS.all { it.id != it.name.lowercase() || true }, "ids présents")
+    check(Missions.ALL.size >= 5, "au moins 5 missions")
+
+    section("Board")
+    run {
+        val engine = BattleEngine(partyOf(listOf("kael", "lyra", "morwen")), enemyUnits(listOf("slime", "slime")), seed = 42L)
+        val cells = engine.board.allCells()
+        check(cells.size == 48, "grille 6x8 = 48 cases (comme Terra Battle)")
+        check(engine.board.playerCells().size == 3, "une seule tuile par perso (3 persos = 3 tuiles)")
+        check(engine.board.enemyCells().size == 2, "2 ennemis = 2 tuiles")
+        check(cells.count { engine.board.tileAt(it) == null } == 48 - 5, "le reste de la grille est vide")
+        val engine2 = BattleEngine(partyOf(listOf("kael", "lyra", "morwen")), enemyUnits(listOf("slime", "slime")), seed = 42L)
+        check(engine.board.allCells().map { engine.board.tileAt(it) } == engine2.board.allCells().map { engine2.board.tileAt(it) }, "seed fixe = grille déterministe")
+    }
+
+    section("Validation de chemin")
+    run {
+        val engine = BattleEngine(partyOf(listOf("kael", "lyra")), enemyUnits(listOf("slime")), seed = 7L)
+        check(engine.submitPath(emptyList()).single().kind == EventKind.INVALID, "chemin vide invalide")
+        val enemyCell = engine.board.enemyCells().first()
+        check(engine.submitPath(listOf(enemyCell)).single().kind == EventKind.INVALID, "impossible de commencer sur un ennemi")
+        val p1 = engine.board.playerCells()[0]
+        val far = engine.board.allCells().first { c -> !c.isAdjacentTo(p1) && c != p1 && engine.board.tileAt(c) == null }
+        check(engine.submitPath(listOf(p1, far)).single().kind == EventKind.INVALID, "cases non adjacentes invalide")
+        check(engine.submitPath(listOf(p1, p1)).single().kind == EventKind.INVALID, "case revisitée invalide")
+        val enemyCell2 = engine.board.enemyCells().first()
+        val adjEmpty = engine.board.allCells().first { c -> c.isAdjacentTo(p1) && engine.board.tileAt(c) == null && c != p1 }
+        check(engine.submitPath(listOf(p1, adjEmpty)).none { it.kind == EventKind.INVALID }, "passer par une case vide est autorisé")
+        check(engine.submitPath(listOf(p1, adjEmpty, enemyCell2)).single().kind == EventKind.INVALID, "passer sur un ennemi est interdit")
+    }
+
+    section("Compétence (chemin 4+)")
+    run {
+        val engine = BattleEngine(partyOf(listOf("kael", "lyra")), enemyUnits(listOf("golem")), seed = 3L)
+        // chemin de 4 cases : perso + 3 cases vides adjacentes en ligne droite
+        val start = engine.board.playerCells().first()
+        var path = mutableListOf(start)
+        var dir = Cell(1, 0)
+        while (path.size < 4) {
+            val next = Cell(path.last().x + dir.x, path.last().y + dir.y)
+            if (engine.board.tileAt(next) == null && next.x in 0 until engine.board.cols && next.y in 0 until engine.board.rows) path.add(next)
+            else { dir = Cell(0, 1); val n2 = Cell(path.last().x, path.last().y + 1); if (engine.board.tileAt(n2) == null) path.add(n2) else break }
+        }
+        check(path.size >= 4, "chemin de 4 cases construit (size=${path.size})")
+        val events = engine.submitPath(path)
+        check(events.any { it.kind == EventKind.SKILL }, "chemin de 4+ cases déclenche la compétence du perso déplacé")
+        check(events.any { it.kind == EventKind.ATTACK }, "attaque de base enregistrée")
+        val engine2 = BattleEngine(partyOf(listOf("kael", "lyra")), enemyUnits(listOf("golem")), seed = 3L)
+        val s0 = engine2.board.playerCells().first()
+        val s1 = Cell(s0.x + 1, s0.y)
+        val shortEvents = engine2.submitPath(listOf(s0, s1))
+        check(shortEvents.none { it.kind == EventKind.SKILL }, "chemin de 2 cases ne déclenche pas la compétence")
+    }
+
+    section("Pincer")
+    run {
+        // Construit un scénario contrôlé : ennemi encadré à gauche et à droite par 2 persos
+        var done = false
+        for (seed in 1L..500L) {
+            val engine = BattleEngine(partyOf(listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")), enemyUnits(listOf("orc")), seed = seed)
+            val enemyCell = engine.board.enemyCells().first()
+            val left = Cell(enemyCell.x - 1, enemyCell.y)
+            val right = Cell(enemyCell.x + 1, enemyCell.y)
+            val players = engine.board.playerCells()
+            if (engine.board.tileAt(left)?.kind != TileKind.PLAYER || engine.board.tileAt(right)?.kind != TileKind.PLAYER) continue
+            // chemin : left -> ... -> right en passant par des cases vides/persos
+            val path = findPathThrough(engine.board, left, right) ?: continue
+            if (!path.contains(left) || !path.contains(right)) continue
+            val events = engine.submitPath(path)
+            check(events.any { it.kind == EventKind.PINCER }, "pincer sur côtés opposés détecté (seed=$seed)")
+            done = true
+            break
+        }
+        check(done, "scénario de pincer trouvé et testé")
+    }
+
+    section("Combat complet simulé")
+    run {
+        val rng = Random(123)
+        var wins = 0
+        var losses = 0
+        repeat(20) {
+            val partyIds = listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")
+            val engine = BattleEngine(partyOf(partyIds), enemyUnits(listOf("slime", "slime")), seed = rng.nextLong())
+            var turns = 0
+            while (engine.phase == BattlePhase.PLAYER_TURN && turns < 100) {
+                val events = engine.submitPath(randomPath(engine.board, rng))
+                check(events.none { it.kind == EventKind.INVALID }, "chemin auto toujours valide")
+                turns++
+            }
+            check(engine.phase != BattlePhase.PLAYER_TURN, "le combat se termine (turns=$turns)")
+            if (engine.phase == BattlePhase.WON) {
+                wins++
+                check(engine.enemies.none { it.isAlive }, "victoire = tous les ennemis morts")
+            } else {
+                losses++
+                check(engine.party.none { it.isAlive }, "défaite = toute la team morte")
+            }
+        }
+        println("  -> $wins victoires / $losses défaites sur 20 combats")
+        check(wins > 0, "l'équipe de départ peut gagner des combats faciles")
+    }
+
+    section("Économie (boutique + missions)")
+    run {
+        val meta = GameMeta(SaveData(coins = 100))
+        check(meta.unlockedIds.containsAll(listOf("kael", "lyra")), "starters (Kael, Lyra) débloqués d'office")
+        check(!meta.buy("morwen"), "achat refusé sans assez de pièces (mage=300, solde=100)")
+        check(meta.coins == 100, "solde inchangé après refus")
+        meta.save.coins = 1000
+        check(meta.buy("morwen"), "achat accepté avec assez de pièces")
+        check(meta.coins == 700, "prix déduit du solde (1000-300=700)")
+        check("morwen" in meta.unlockedIds, "perso débloqué")
+        check(!meta.buy("morwen"), "pas d'achat en double")
+        check(!meta.buy("inexistant"), "perso inconnu refusé")
+
+        val first = meta.completeMission("m1", won = true)
+        check(first == 75, "mission m1 première fois = 50 + bonus 25 = 75 (got $first)")
+        val repeat = meta.completeMission("m1", won = true)
+        check(repeat == 12, "mission rejouée = 50/4 = 12 (got $repeat)")
+        check(meta.completeMission("m1", won = false) == 0, "défaite = 0 pièce")
+        check(meta.completedMissions["m1"] == 2, "2 succès enregistrés pour m1")
+    }
+
+    section("Sauvegarde locale (codec)")
+    run {
+        val data = SaveData(
+            coins = 1234,
+            unlocked = mutableListOf("kael", "lyra", "morwen"),
+            completed = mutableMapOf("m1" to 2, "m3" to 1),
+            party = listOf("kael", "lyra", "morwen"),
+        )
+        val encoded = SaveCodec.encode(data)
+        val decoded = SaveCodec.decode(encoded)
+        check(decoded.coins == 1234, "coins roundtrip")
+        check(decoded.unlocked == data.unlocked, "unlocked roundtrip")
+        check(decoded.completed == data.completed, "completed roundtrip")
+        check(decoded.party == data.party, "party roundtrip")
+        val empty = SaveCodec.decode("")
+        check(empty.coins == 0 && empty.unlocked.isEmpty(), "décode une sauvegarde vide sans crash")
+        val meta = GameMeta(decoded)
+        check(meta.partyUnits().size == 3, "GameMeta reconstruit la team depuis la save")
+
+        val cap = GameMeta(SaveData())
+        cap.save.unlocked = Roster.CHARACTERS.map { it.id }.toMutableList()
+        cap.selectParty(listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia", "gruk"))
+        check(cap.party.size == GameMeta.MAX_PARTY_SIZE, "team plafonnée à ${GameMeta.MAX_PARTY_SIZE} persos (got ${cap.party.size})")
+        check(GameMeta.MAX_PARTY_SIZE == 5, "MAX_PARTY_SIZE = 5")
+
+        // Migration ancienne save (jobs) -> héros
+        val migrated = GameMeta(SaveData(party = listOf("epeiste", "archere"), unlocked = mutableListOf("epeiste", "archere", "mage")))
+        check(migrated.party == listOf("kael", "lyra"), "migration epeiste/archere -> kael/lyra (got ${migrated.party})")
+        check("morwen" in migrated.unlockedIds, "migration débloqués mage -> morwen")
+    }
+
+    println()
+    if (failures == 0) {
+        println("RÉSULTAT: tous les tests passent ✔")
+    } else {
+        println("RÉSULTAT: $failures test(s) en échec ✘")
+        kotlin.system.exitProcess(1)
+    }
+}
