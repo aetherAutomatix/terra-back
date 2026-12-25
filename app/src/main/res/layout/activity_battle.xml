@@ -3,14 +3,16 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:background="@color/bg"
+    android:padding="10dp">
 
     <TextView
         android:id="@+id/battleTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textSize="18sp"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        android:textColor="@color/accent" />
 
     <com.terralegacy.game.BattleView
         android:id="@+id/battleView"
@@ -24,17 +26,21 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:textSize="12sp" />
+        android:textSize="12sp"
+        android:textColor="@color/textDim" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="120dp"
-        android:layout_marginTop="4dp">
+        android:layout_marginTop="6dp"
+        android:background="@color/surface"
+        android:padding="10dp">
 
         <TextView
             android:id="@+id/battleLog"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp" />
+            android:textSize="12sp"
+            android:textColor="@color/text" />
     </ScrollView>
 </LinearLayout>

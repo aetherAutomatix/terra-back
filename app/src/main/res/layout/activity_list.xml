@@ -3,21 +3,24 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:background="@color/bg"
+    android:padding="20dp">
 
     <TextView
         android:id="@+id/listTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:textColor="@color/accent" />
 
     <TextView
         android:id="@+id/listSubtitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textSize="14sp" />
+        android:layout_marginTop="6dp"
+        android:textSize="14sp"
+        android:textColor="@color/textDim" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -37,5 +40,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="Retour" />
+        android:background="@drawable/btn_secondary"
+        android:text="← Retour"
+        android:textColor="@color/text" />
 </LinearLayout>

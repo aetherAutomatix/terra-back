@@ -54,7 +54,9 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
 
     private fun portraitOf(id: String): android.graphics.Bitmap? {
         if (id !in portraits) {
-            val resId = resources.getIdentifier("hero_$id", "drawable", context.packageName)
+            val pkg = context.packageName
+            var resId = resources.getIdentifier("hero_$id", "drawable", pkg)
+            if (resId == 0) resId = resources.getIdentifier("enemy_$id", "drawable", pkg)
             portraits[id] = if (resId != 0) {
                 android.graphics.BitmapFactory.decodeResource(resources, resId)
             } else null
@@ -105,7 +107,7 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             borderPaint.color = if (tile.kind == TileKind.ENEMY) Color.parseColor("#E74C3C") else Color.WHITE
             canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, borderPaint)
 
-            val portrait = if (tile.kind == TileKind.PLAYER) portraitOf(unit.def.id) else null
+            val portrait = portraitOf(unit.def.id)
             if (portrait != null) {
                 val pad = size * 0.10f
                 canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), bitmapPaint)

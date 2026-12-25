@@ -60,7 +60,7 @@ class ShopActivity : Activity() {
             texts.addView(TextView(this).apply {
                 text = def.lore
                 textSize = 12f
-                setTextColor(Color.DKGRAY)
+                setTextColor(Color.parseColor("#9AA5B8"))
                 maxLines = 3
             })
             row.addView(img)
