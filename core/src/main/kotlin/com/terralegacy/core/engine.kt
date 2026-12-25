@@ -39,10 +39,6 @@ class BattleEngine(
 
         val events = mutableListOf<BattleEvent>()
         val pathCells = path.toSet()
-        val pathUnits = path.mapNotNull { board.tileAt(it) }
-            .filter { it.kind == TileKind.PLAYER }
-            .map { it.unitIndex }
-            .distinct()
         val draggedIndex = board.tileAt(path.first())!!.unitIndex
 
         // Déplacement effectif (drag & drop) : le perso déplacé arrive à la fin
@@ -51,33 +47,52 @@ class BattleEngine(
             board.swap(path[i - 1], path[i])
         }
 
-        // Cible : ennemi le plus entouré par le chemin, sinon le premier vivant
-        val aliveEnemyCells = board.enemyCells().filter { enemies[board.tileAt(it)!!.unitIndex].isAlive }
-        val targetCell = aliveEnemyCells.maxByOrNull { cell ->
-            orthogonalNeighbors(cell).count { it in pathCells }
-        } ?: aliveEnemyCells.firstOrNull()
-
-        // Chaque perso du chemin attaque une fois
-        for (unitIndex in pathUnits) {
-            val unit = party[unitIndex]
-            if (!unit.isAlive || targetCell == null) continue
-            val target = enemies[board.tileAt(targetCell)!!.unitIndex]
+        // Attaques : UNIQUEMENT par pince (façon Terra Battle) — un ennemi encadré sur deux
+        // côtés opposés par des persos du chemin subit les dégâts des deux pinçeurs ;
+        // les persos du chemin alignés avec un pincer (même ligne/colonne, sans ennemi
+        // entre les deux) enchaînent à 66% de leur ATK.
+        val pathPlayerCells = pathCells.filter { board.tileAt(it)?.kind == TileKind.PLAYER }
+        for (enemyCell in board.enemyCells()) {
+            val target = enemies[board.tileAt(enemyCell)!!.unitIndex]
             if (!target.isAlive) continue
-            val isPincer = isPincered(targetCell, pathCells)
-            val amount = (unit.def.atk * if (isPincer) 1.5 else 1.0).toInt()
-            target.damage(amount)
-            events += BattleEvent(
-                if (isPincer) EventKind.PINCER else EventKind.ATTACK, amount,
-                "${unit.def.name} attaque ${target.def.name} (-$amount PV${if (isPincer) ", PINCER !" else ""})",
-            )
-            if (!target.isAlive) events += BattleEvent(EventKind.DEATH, message = "${target.def.name} est vaincu !")
+            val pincerCells = pincerOppositeCells(enemyCell, pathPlayerCells)
+            if (pincerCells.isEmpty()) continue
+            for (pincerCell in pincerCells) {
+                val unit = party[board.tileAt(pincerCell)!!.unitIndex]
+                if (!unit.isAlive || !target.isAlive) continue
+                val amount = unit.def.atk
+                target.damage(amount)
+                events += BattleEvent(EventKind.PINCER, amount, "${unit.def.name} pince ${target.def.name} (-$amount PV)")
+                if (!target.isAlive) {
+                    events += BattleEvent(EventKind.DEATH, message = "${target.def.name} est vaincu !")
+                    break
+                }
+            }
+            for (chainCell in pathPlayerCells) {
+                if (chainCell in pincerCells || !target.isAlive) continue
+                val unit = party[board.tileAt(chainCell)!!.unitIndex]
+                if (!unit.isAlive) continue
+                if (isAlignedWithAny(chainCell, pincerCells)) {
+                    val amount = (unit.def.atk * 0.66).toInt().coerceAtLeast(1)
+                    target.damage(amount)
+                    events += BattleEvent(EventKind.ATTACK, amount, "${unit.def.name} enchaîne sur ${target.def.name} (-$amount PV)")
+                    if (!target.isAlive) {
+                        events += BattleEvent(EventKind.DEATH, message = "${target.def.name} est vaincu !")
+                        break
+                    }
+                }
+            }
         }
 
         // Compétence du perso déplacé si le chemin est long (4+ cases)
-        if (path.size >= 4 && targetCell != null) {
+        if (path.size >= 4) {
             val dragged = party[draggedIndex]
-            val target = enemies[board.tileAt(targetCell)!!.unitIndex]
-            if (dragged.isAlive && target.isAlive) {
+            val aliveEnemyCells = board.enemyCells().filter { enemies[board.tileAt(it)!!.unitIndex].isAlive }
+            val targetCell = aliveEnemyCells.maxByOrNull { cell ->
+                orthogonalNeighbors(cell).count { it in pathCells }
+            } ?: aliveEnemyCells.firstOrNull()
+            if (dragged.isAlive && targetCell != null) {
+                val target = enemies[board.tileAt(targetCell)!!.unitIndex]
                 val skillAmount = (dragged.def.atk * dragged.def.skillMultiplier).toInt()
                 target.damage(skillAmount)
                 events += BattleEvent(EventKind.SKILL, skillAmount, "${dragged.def.name} déclenche ${dragged.def.skillName} (-$skillAmount PV)")
@@ -110,13 +125,32 @@ class BattleEngine(
         return null
     }
 
-    /** Pincer : l'ennemi a des persos du chemin sur deux côtés opposés. */
-    private fun isPincered(enemyCell: Cell, pathCells: Set<Cell>): Boolean {
-        val right = Cell(enemyCell.x + 1, enemyCell.y) in pathCells
-        val left = Cell(enemyCell.x - 1, enemyCell.y) in pathCells
-        val up = Cell(enemyCell.x, enemyCell.y - 1) in pathCells
-        val down = Cell(enemyCell.x, enemyCell.y + 1) in pathCells
-        return (left && right) || (up && down)
+    /** Pincer : renvoie les cases du chemin situées sur deux côtés opposés de l'ennemi. */
+    private fun pincerOppositeCells(enemyCell: Cell, pathPlayerCells: List<Cell>): List<Cell> {
+        val left = Cell(enemyCell.x - 1, enemyCell.y)
+        val right = Cell(enemyCell.x + 1, enemyCell.y)
+        val up = Cell(enemyCell.x, enemyCell.y - 1)
+        val down = Cell(enemyCell.x, enemyCell.y + 1)
+        if (left in pathPlayerCells && right in pathPlayerCells) return listOf(left, right)
+        if (up in pathPlayerCells && down in pathPlayerCells) return listOf(up, down)
+        return emptyList()
+    }
+
+    /** Chaîne : la case est alignée (ligne ou colonne) avec un pincer, sans ennemi entre les deux. */
+    private fun isAlignedWithAny(cell: Cell, pincerCells: List<Cell>): Boolean {
+        for (p in pincerCells) {
+            if (cell.y == p.y) {
+                val from = minOf(cell.x, p.x) + 1
+                val to = maxOf(cell.x, p.x) - 1
+                if ((from..to).none { x -> board.tileAt(Cell(x, cell.y))?.kind == TileKind.ENEMY }) return true
+            }
+            if (cell.x == p.x) {
+                val from = minOf(cell.y, p.y) + 1
+                val to = maxOf(cell.y, p.y) - 1
+                if ((from..to).none { y -> board.tileAt(Cell(cell.x, y))?.kind == TileKind.ENEMY }) return true
+            }
+        }
+        return false
     }
 
     private fun enemyTurn(events: MutableList<BattleEvent>) {

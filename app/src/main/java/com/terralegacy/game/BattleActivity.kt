@@ -49,11 +49,11 @@ class BattleActivity : Activity() {
             .setMessage(
                 "• Glisse un de TES persos (bord blanc) : il suit ton doigt, sans tracé de chemin.\n" +
                 "• Tu peux passer par les cases vides et tes autres persos (ils swappent), jamais par les ennemis (bord rouge).\n" +
-                "• Chaque perso touché par le chemin attaque !\n" +
+                "• Seul le PINCER inflige des dégâts : encadre un ennemi entre 2 de tes persos sur côtés opposés.\n" +
+                "• Les persos du chemin alignés avec un pincer enchaînent à 66% de leur ATK.\n" +
                 "• Les cases ROUGES sont à portée d'attaque du perso déplacé (selon sa portée).\n" +
-                "• Vous avez 2 secondes de drag par tour : le mouvement se valide automatiquement à la fin du chrono.\n" +
+                "• Vous avez 4 secondes de drag par tour : le mouvement se valide automatiquement à la fin du chrono.\n" +
                 "• Chemin de 4+ cases = compétence du perso déplacé !\n" +
-                "• Encadre un ennemi entre 2 de tes persos (côtés opposés) = PINCER, dégâts x1.5.\n" +
                 "• Relâche pour valider, puis les ennemis jouent."
             )
             .setPositiveButton("C'est parti !", null)
