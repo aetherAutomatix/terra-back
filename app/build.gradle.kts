@@ -11,7 +11,7 @@ android {
         applicationId = "com.terralegacy.game"
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
+        versionCode = 13
         versionName = "1.2"
     }
 
