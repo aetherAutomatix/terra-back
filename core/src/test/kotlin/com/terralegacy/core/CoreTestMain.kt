@@ -158,28 +158,40 @@ fun main() {
 
     section("Pincer")
     run {
-        // Construit un scénario contrôlé : ennemi encadré à gauche et à droite par 2 persos
+        val party = listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")
+        // 1) Ennemi déjà encadré des deux côtés : aucun déplacement nécessaire
         var done = false
         for (seed in 1L..500L) {
-            val engine = BattleEngine(partyOf(listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")), enemyUnits(listOf("orc")), seed = seed)
+            val engine = BattleEngine(partyOf(party), enemyUnits(listOf("orc")), seed = seed)
             val enemyCell = engine.board.enemyCells().first()
             val left = Cell(enemyCell.x - 1, enemyCell.y)
             val right = Cell(enemyCell.x + 1, enemyCell.y)
-            val players = engine.board.playerCells()
             if (engine.board.tileAt(left)?.kind != TileKind.PLAYER || engine.board.tileAt(right)?.kind != TileKind.PLAYER) continue
-            // chemin : left -> ... -> right en passant par des cases vides/persos
-            val path = findPathThrough(engine.board, left, right) ?: continue
-            if (!path.contains(left) || !path.contains(right)) continue
-            val events = engine.submitPath(path)
-            check(events.any { it.kind == EventKind.PINCER }, "pincer sur côtés opposés détecté (seed=$seed)")
-            // Un allié déjà placé côté opposé (sans bouger) doit aussi pincer
-            val engine2 = BattleEngine(partyOf(listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")), enemyUnits(listOf("orc")), seed = seed)
-            val shortEvents = engine2.submitPath(listOf(left))
-            check(shortEvents.any { it.kind == EventKind.PINCER }, "pincer avec allié statique côté opposé (seed=$seed)")
+            val events = engine.submitPath(listOf(left))
+            check(events.any { it.kind == EventKind.PINCER }, "pincer avec alliés statiques des deux côtés (seed=$seed)")
             done = true
             break
         }
-        check(done, "scénario de pincer trouvé et testé")
+        check(done, "scénario de pincer statique trouvé et testé")
+
+        // 2) Pincer en amenant un perso sur la case opposée (l'autre côté déjà occupé)
+        var done2 = false
+        for (seed in 1L..500L) {
+            val engine = BattleEngine(partyOf(party), enemyUnits(listOf("orc")), seed = seed)
+            val enemyCell = engine.board.enemyCells().first()
+            val left = Cell(enemyCell.x - 1, enemyCell.y)
+            val right = Cell(enemyCell.x + 1, enemyCell.y)
+            if (engine.board.tileAt(left)?.kind != TileKind.PLAYER) continue
+            if (engine.board.tileAt(right) != null) continue
+            val start = engine.board.playerCells().firstOrNull { it != left } ?: continue
+            val path = findPathThrough(engine.board, start, right) ?: continue
+            if (path.first() != start) continue
+            val events = engine.submitPath(path)
+            check(events.any { it.kind == EventKind.PINCER }, "pincer en déplaçant un perso côté opposé (seed=$seed)")
+            done2 = true
+            break
+        }
+        check(done2, "scénario de pincer par déplacement trouvé et testé")
     }
 
     section("Combat complet simulé")
