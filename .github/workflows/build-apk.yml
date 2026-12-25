@@ -43,6 +43,23 @@ jobs:
           pip install pillow
           python3 tools/gen_portraits.py
 
+      - name: Decode OTA signing keystore (secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_OTA_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::Secret ANDROID_OTA_KEYSTORE absent : signature debug éphémère (l'OTA cassera au prochain build)."
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > /tmp/ota.p12
+          echo "KEYSTORE_PATH=/tmp/ota.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Gradle build (assembleDebug)
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
