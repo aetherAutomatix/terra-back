@@ -105,10 +105,19 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
         val (size, offX, offY) = metrics()
         if (size <= 0f) return
 
+        // Pendant le drag : déplacement en direct (swap immédiat) — le perso déplacé
+        // rendu à la dernière case du chemin, les autres tuiles du chemin glissent d'une case
+        val renderPos = mutableMapOf<Cell, Cell>()
+        if (path.isNotEmpty()) {
+            renderPos[path.first()] = path.last()
+            for (i in 1 until path.size) renderPos[path[i]] = path[i - 1]
+        }
+
         for (cell in e.board.allCells()) {
             val tile = e.board.tileAt(cell)
-            val left = offX + cell.x * size
-            val top = offY + cell.y * size
+            val drawCell = renderPos[cell] ?: cell
+            val left = offX + drawCell.x * size
+            val top = offY + drawCell.y * size
             if (tile == null) {
                 // case vide : fond sombre pour bien voir la grille
                 tilePaint.color = Color.parseColor("#1E1E24")
@@ -123,17 +132,12 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             borderPaint.color = if (tile.kind == TileKind.ENEMY) Color.parseColor("#E74C3C") else Color.WHITE
             canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, borderPaint)
 
-            // Pendant le drag (façon Terra Battle) : le perso déplacé n'est PAS laissé
-            // à sa case d'origine, il suit le doigt (voir le fantôme plus bas)
-            val isDraggedOrigin = path.isNotEmpty() && cell == path.first()
-            if (!isDraggedOrigin) {
-                val portrait = portraitOf(unit.def.id)
-                if (portrait != null) {
-                    val pad = size * 0.10f
-                    canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), bitmapPaint)
-                } else {
-                    canvas.drawText(unit.def.icon, left + size / 2, top + size / 2 + 20, iconPaint)
-                }
+            val portrait = portraitOf(unit.def.id)
+            if (portrait != null) {
+                val pad = size * 0.10f
+                canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), bitmapPaint)
+            } else {
+                canvas.drawText(unit.def.icon, left + size / 2, top + size / 2 + 20, iconPaint)
             }
 
             // Barre de PV sous chaque tuile
@@ -163,25 +167,8 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             }
         }
 
-        // Perso déplacé visible sur la dernière case du chemin pendant le drag
-        if (path.isNotEmpty()) {
-            val startTile = e.board.tileAt(path.first())
-            if (startTile?.kind == TileKind.PLAYER) {
-                val bmp = portraitOf(e.party[startTile.unitIndex].def.id)
-                if (bmp != null) {
-                    val cell = path.last()
-                    val pad = size * 0.10f
-                    canvas.drawBitmap(
-                        bmp, null,
-                        RectF(offX + cell.x * size + pad, offY + cell.y * size + pad,
-                            offX + (cell.x + 1) * size - pad, offY + (cell.y + 1) * size - pad - size * 0.12f),
-                        bitmapPaint,
-                    )
-                }
-            }
-        }
-
-        // Compte à rebours du mouvement (2 s), affiché dans le coin supérieur droit de la vue
+        // Compte à rebours du mouvement (4 s, comme le Timer Gauge de Terra Battle),
+        // affiché dans le coin supérieur droit de la vue
         if (path.isNotEmpty()) {
             val remaining = ((moveDeadlineMs - android.os.SystemClock.uptimeMillis()) / 1000f).coerceAtLeast(0f)
             canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 100, offY + 40, orderPaint)
@@ -199,11 +186,11 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
                 val cell = cellAt(event.x, event.y)
                 if (cell != null && e.board.tileAt(cell)?.kind == TileKind.PLAYER) {
                     path.add(cell)
-                    // Début du compte à rebours de mouvement (2 s, comme le Timer Gauge de Terra Battle)
-                    moveDeadlineMs = android.os.SystemClock.uptimeMillis() + 2000L
+                    // Début du compte à rebours de mouvement (4 s, comme le Timer Gauge de Terra Battle)
+                    moveDeadlineMs = android.os.SystemClock.uptimeMillis() + 4000L
                     moveTimer?.let { removeCallbacks(it) }
                     moveTimer = Runnable { submitCurrentPath() }
-                    postDelayed(moveTimer, 2000L)
+                    postDelayed(moveTimer, 4000L)
                     invalidate()
                 }
             }

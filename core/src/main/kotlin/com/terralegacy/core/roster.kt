@@ -8,9 +8,9 @@ object Roster {
             maxHp = 120, atk = 12, skillName = "Estocade", skillMultiplier = 2.0, price = 0, colorHex = "#3C6E91", icon = "🗡️",
         ),
         CharacterDef(
-            id = "lyra", name = "Lyra", title = "l'Archeresse",
-            lore = "Élevée dans les forêts de Sylvalune, Lyra abat sa cible avant même qu'elle ne voie l'arc. On raconte qu'elle a décoché une flèche qui a éteint un incendie… d'une seule goutte de pluie.",
-            maxHp = 90, atk = 10, skillName = "Tir précis", skillMultiplier = 2.2, price = 0, colorHex = "#6F8D5E", icon = "🏹", range = 3,
+            id = "lyra", name = "Lyra", title = "la Guerrière",
+            lore = "Élevée dans les forêts de Sylvalune, Lyra manie la lance aussi sûrement que d'autres manient un arc. Sa devise : « Le corps-à-corps ne ment jamais. »",
+            maxHp = 90, atk = 10, skillName = "Coup de lance", skillMultiplier = 2.2, price = 0, colorHex = "#6F8D5E", icon = "🗡️",
         ),
         CharacterDef(
             id = "morwen", name = "Morwen", title = "l'Enchanteresse",

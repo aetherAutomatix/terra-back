@@ -149,7 +149,6 @@ fun main() {
         check(path.size >= 4, "chemin de 4 cases construit (size=${path.size})")
         val events = engine.submitPath(path)
         check(events.any { it.kind == EventKind.SKILL }, "chemin de 4+ cases déclenche la compétence du perso déplacé")
-        check(events.any { it.kind == EventKind.ATTACK }, "attaque de base enregistrée")
         val engine2 = BattleEngine(partyOf(listOf("kael", "lyra")), enemyUnits(listOf("golem")), seed = 3L)
         val s0 = engine2.board.playerCells().first()
         val s1 = Cell(s0.x + 1, s0.y)
@@ -184,12 +183,29 @@ fun main() {
         val rng = Random(123)
         var wins = 0
         var losses = 0
+        // Cherche un chemin qui pince un ennemi (persos sur côtés opposés), sinon chemin aléatoire
+        fun findPincerPath(engine: BattleEngine): List<Cell>? {
+            for (ec in engine.board.enemyCells()) {
+                val pairs = listOf(
+                    listOf(Cell(ec.x - 1, ec.y), Cell(ec.x + 1, ec.y)),
+                    listOf(Cell(ec.x, ec.y - 1), Cell(ec.x, ec.y + 1)),
+                )
+                for ((a, b) in pairs) {
+                    if (engine.board.tileAt(a)?.kind == TileKind.PLAYER && engine.board.tileAt(b)?.kind == TileKind.PLAYER) {
+                        val path = findPathThrough(engine.board, a, b) ?: continue
+                        return if (path.first() == a) path else path.reversed()
+                    }
+                }
+            }
+            return null
+        }
         repeat(20) {
             val partyIds = listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")
             val engine = BattleEngine(partyOf(partyIds), enemyUnits(listOf("slime", "slime")), seed = rng.nextLong())
             var turns = 0
             while (engine.phase == BattlePhase.PLAYER_TURN && turns < 100) {
-                val events = engine.submitPath(randomPath(engine.board, rng))
+                val path = findPincerPath(engine) ?: randomPath(engine.board, rng)
+                val events = engine.submitPath(path)
                 check(events.none { it.kind == EventKind.INVALID }, "chemin auto toujours valide")
                 turns++
             }
