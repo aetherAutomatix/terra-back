@@ -31,12 +31,6 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
         style = Paint.Style.STROKE
         strokeWidth = 4f
     }
-    private val pathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = 12f
-        strokeCap = Paint.Cap.ROUND
-    }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 56f
@@ -50,7 +44,6 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     private val hpBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val hpPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
-    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true; alpha = 110 }
     private val zonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#E74C3C")
         alpha = 90
@@ -130,19 +123,17 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             borderPaint.color = if (tile.kind == TileKind.ENEMY) Color.parseColor("#E74C3C") else Color.WHITE
             canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, borderPaint)
 
-            // Pendant le drag, le perso déplacé est visible sur la dernière case du chemin
-            // (et sa case d'origine est atténuée)
+            // Pendant le drag (façon Terra Battle) : le perso déplacé n'est PAS laissé
+            // à sa case d'origine, il suit le doigt (voir le fantôme plus bas)
             val isDraggedOrigin = path.isNotEmpty() && cell == path.first()
-            val portrait = portraitOf(unit.def.id)
-            if (portrait != null) {
-                val pad = size * 0.10f
-                if (isDraggedOrigin) {
-                    canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), dimPaint)
-                } else {
+            if (!isDraggedOrigin) {
+                val portrait = portraitOf(unit.def.id)
+                if (portrait != null) {
+                    val pad = size * 0.10f
                     canvas.drawBitmap(portrait, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad - size * 0.12f), bitmapPaint)
+                } else {
+                    canvas.drawText(unit.def.icon, left + size / 2, top + size / 2 + 20, iconPaint)
                 }
-            } else {
-                canvas.drawText(unit.def.icon, left + size / 2, top + size / 2 + 20, iconPaint)
             }
 
             // Barre de PV sous chaque tuile
@@ -196,18 +187,8 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 100, offY + 40, orderPaint)
         }
 
-        // Chemin tracé : ligne blanche + numéros d'ordre
-        for (i in 1 until path.size) {
-            val a = path[i - 1]
-            val b = path[i]
-            canvas.drawLine(
-                offX + a.x * size + size / 2, offY + a.y * size + size / 2,
-                offX + b.x * size + size / 2, offY + b.y * size + size / 2, pathPaint,
-            )
-        }
-        for ((i, cell) in path.withIndex()) {
-            canvas.drawText("${i + 1}", offX + cell.x * size + size - 16, offY + cell.y * size + 24, orderPaint)
-        }
+        // Pas de ligne de chemin ni de numéros pendant le drag (comme Terra Battle :
+        // le perso suit le doigt, aucun tracé affiché)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
