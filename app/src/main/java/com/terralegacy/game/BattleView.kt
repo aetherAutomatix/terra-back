@@ -178,6 +178,29 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
         // le perso suit le doigt, aucun tracé affiché)
     }
 
+    /**
+     * Prolonge le chemin jusqu'à [target] en ajoutant toutes les cases intermédiaires
+     * (drag rapide = tracé toujours continu et fluide), sans jamais passer sur un
+     * ennemi ni revisiter une case. Les alliés traversés swappent en direct.
+     */
+    private fun extendPathTo(target: Cell) {
+        val e = engine ?: return
+        var guard = 0
+        while (path.isNotEmpty() && path.last() != target && guard++ < 64) {
+            val last = path.last()
+            val inBounds = { c: Cell -> c.x in 0 until e.board.cols && c.y in 0 until e.board.rows }
+            val free = { c: Cell -> inBounds(c) && e.board.tileAt(c)?.kind != TileKind.ENEMY && c !in path }
+            var next = Cell(last.x + Integer.signum(target.x - last.x), last.y + Integer.signum(target.y - last.y))
+            if (!free(next)) {
+                next = listOf(
+                    Cell(last.x + Integer.signum(target.x - last.x), last.y),
+                    Cell(last.x, last.y + Integer.signum(target.y - last.y)),
+                ).firstOrNull { free(it) } ?: return
+            }
+            path.add(next)
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val e = engine ?: return false
         when (event.action) {
@@ -196,13 +219,14 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             }
             MotionEvent.ACTION_MOVE -> {
                 val cell = cellAt(event.x, event.y)
-                if (cell != null && cell != path.lastOrNull() && cell !in path) {
-                    val last = path.lastOrNull()
-                    val tile = e.board.tileAt(cell)
-                    if (last != null && cell.isAdjacentTo(last) && tile?.kind != TileKind.ENEMY) {
-                        path.add(cell)
-                        invalidate()
+                if (cell != null && cell != path.lastOrNull()) {
+                    if (cell in path) {
+                        // drag vers l'arrière = on annule les dernières cases (comme Terra Battle)
+                        while (path.last() != cell) path.removeAt(path.size - 1)
+                    } else {
+                        extendPathTo(cell)
                     }
+                    invalidate()
                 }
             }
             MotionEvent.ACTION_UP -> {
