@@ -37,7 +37,7 @@ class BattleActivity : Activity() {
         view = findViewById(R.id.battleView)
         logView = findViewById(R.id.battleLog)
         view.engine = engine
-        view.onPathSubmitted = { path -> view.animatePath(path) { submit(path) } }
+        view.onPathSubmitted = { submit(it) }
         appendLog("Début du combat — tracez un chemin sur vos persos !")
         refreshPartyStatus()
         showHelp()
@@ -51,7 +51,7 @@ class BattleActivity : Activity() {
                 "• Tu peux passer par les cases vides et tes autres persos (ils swappent), jamais par les ennemis (bord rouge).\n" +
                 "• Chaque perso touché par le chemin attaque !\n" +
                 "• Les cases ROUGES sont à portée d'attaque du perso déplacé (selon sa portée).\n" +
-                "• Le déplacement se fait en drag & drop et dure 2 secondes.\n" +
+                "• Vous avez 2 secondes de drag par tour : le mouvement se valide automatiquement à la fin du chrono.\n" +
                 "• Chemin de 4+ cases = compétence du perso déplacé !\n" +
                 "• Encadre un ennemi entre 2 de tes persos (côtés opposés) = PINCER, dégâts x1.5.\n" +
                 "• Relâche pour valider, puis les ennemis jouent."

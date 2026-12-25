@@ -61,41 +61,17 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     }
     private val portraits = mutableMapOf<String, android.graphics.Bitmap?>()
 
-    private var animating = false
-    private var animPath: List<Cell> = emptyList()
-    private var animIndex = 0
-    private var animUnitId: String? = null
+    // Timer de mouvement façon Terra Battle : 2 s de drag par tour, validation auto à 0
+    private var moveDeadlineMs = 0L
+    private var moveTimer: Runnable? = null
 
-    /**
-     * Anime le déplacement du perso le long du chemin pendant 2 secondes
-     * (drag & drop), puis déclenche le resolución du combat via [onDone].
-     */
-    fun animatePath(cells: List<Cell>, onDone: () -> Unit) {
-        if (cells.isEmpty()) {
-            onDone()
-            return
+    private fun submitCurrentPath() {
+        if (path.isNotEmpty()) {
+            val p = path.toList()
+            path.clear()
+            invalidate()
+            onPathSubmitted?.invoke(p)
         }
-        animating = true
-        animPath = cells
-        animIndex = 0
-        val startTile = engine?.board?.tileAt(cells.first())
-        animUnitId = if (startTile?.kind == TileKind.PLAYER) engine!!.party[startTile.unitIndex].def.id else null
-        invalidate()
-        val stepMs = 2000L / cells.size.coerceAtLeast(1)
-        fun step() {
-            animIndex++
-            if (animIndex >= cells.size) {
-                animating = false
-                animPath = emptyList()
-                animUnitId = null
-                invalidate()
-                onDone()
-            } else {
-                invalidate()
-                postDelayed({ step() }, stepMs)
-            }
-        }
-        postDelayed({ step() }, stepMs)
     }
 
     private fun portraitOf(id: String): android.graphics.Bitmap? {
@@ -188,19 +164,10 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             }
         }
 
-        // Fantôme du perso en cours de déplacement (animation 2 s)
-        if (animating && animUnitId != null && animPath.isNotEmpty()) {
-            val cell = animPath[animIndex.coerceAtMost(animPath.size - 1)]
-            val bmp = portraitOf(animUnitId!!)
-            if (bmp != null) {
-                val pad = size * 0.10f
-                canvas.drawBitmap(
-                    bmp, null,
-                    RectF(offX + cell.x * size + pad, offY + cell.y * size + pad,
-                        offX + (cell.x + 1) * size - pad, offY + (cell.y + 1) * size - pad - size * 0.12f),
-                    bitmapPaint,
-                )
-            }
+        // Compte à rebours du mouvement (2 s) en haut à droite
+        if (path.isNotEmpty()) {
+            val remaining = ((moveDeadlineMs - android.os.SystemClock.uptimeMillis()) / 1000f).coerceAtLeast(0f)
+            canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 90, offY - 10, orderPaint)
         }
 
         // Chemin tracé : ligne blanche + numéros d'ordre
@@ -218,7 +185,6 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (animating) return true // 2 s de mouvement : on bloque les entrées pendant l'animation
         val e = engine ?: return false
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -226,6 +192,11 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
                 val cell = cellAt(event.x, event.y)
                 if (cell != null && e.board.tileAt(cell)?.kind == TileKind.PLAYER) {
                     path.add(cell)
+                    // Début du compte à rebours de mouvement (2 s, comme le Timer Gauge de Terra Battle)
+                    moveDeadlineMs = android.os.SystemClock.uptimeMillis() + 2000L
+                    moveTimer?.let { removeCallbacks(it) }
+                    moveTimer = Runnable { submitCurrentPath() }
+                    postDelayed(moveTimer, 2000L)
                     invalidate()
                 }
             }
@@ -241,11 +212,9 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (path.isNotEmpty()) {
-                    onPathSubmitted?.invoke(path.toList())
-                    path.clear()
-                    invalidate()
-                }
+                moveTimer?.let { removeCallbacks(it) }
+                moveTimer = null
+                submitCurrentPath()
             }
         }
         return true
