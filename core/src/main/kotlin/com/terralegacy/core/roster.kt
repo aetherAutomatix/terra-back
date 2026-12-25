@@ -10,12 +10,12 @@ object Roster {
         CharacterDef(
             id = "lyra", name = "Lyra", title = "l'Archeresse",
             lore = "Élevée dans les forêts de Sylvalune, Lyra abat sa cible avant même qu'elle ne voie l'arc. On raconte qu'elle a décoché une flèche qui a éteint un incendie… d'une seule goutte de pluie.",
-            maxHp = 90, atk = 10, skillName = "Tir précis", skillMultiplier = 2.2, price = 0, colorHex = "#6F8D5E", icon = "🏹",
+            maxHp = 90, atk = 10, skillName = "Tir précis", skillMultiplier = 2.2, price = 0, colorHex = "#6F8D5E", icon = "🏹", range = 3,
         ),
         CharacterDef(
             id = "morwen", name = "Morwen", title = "l'Enchanteresse",
             lore = "Gardienne des derniers grimoires, Morwen a enfermé son propre nom dans un sort pour ne jamais l'oublier. Sa magie chante quand elle frappe.",
-            maxHp = 80, atk = 16, skillName = "Boule de feu", skillMultiplier = 3.0, price = 300, colorHex = "#8E44AD", icon = "🔮",
+            maxHp = 80, atk = 16, skillName = "Boule de feu", skillMultiplier = 3.0, price = 300, colorHex = "#8E44AD", icon = "🔮", range = 2,
         ),
         CharacterDef(
             id = "brutus", name = "Brutus", title = "le Chevalier",
@@ -30,7 +30,7 @@ object Roster {
         CharacterDef(
             id = "aurelia", name = "Aurélia", title = "la Paladine",
             lore = "Aurélia a prêté serment sur les cendres de sa cité. Sa lumière ne tue pas les ténèbres : elle les nomme, et les fait fuir. Les enfants de Valombre l'appellent « Maman-Soleil ».",
-            maxHp = 180, atk = 14, skillName = "Lumière vengeresse", skillMultiplier = 2.6, price = 1500, colorHex = "#E9C770", icon = "✨",
+            maxHp = 180, atk = 14, skillName = "Lumière vengeresse", skillMultiplier = 2.6, price = 1500, colorHex = "#E9C770", icon = "✨", range = 2,
         ),
         CharacterDef(
             id = "gruk", name = "Gruk", title = "le Berserker",
@@ -40,7 +40,7 @@ object Roster {
         CharacterDef(
             id = "ignis", name = "Ignis", title = "le Dernier Dragon",
             lore = "Dernier dragon d'Æthéria, Ignis a brûlé un royaume entier pour empêcher qu'on ne le réduise en esclavage. Depuis, il brûle pour ceux qui ne peuvent plus se défendre.",
-            maxHp = 300, atk = 26, skillName = "Souffle ardent", skillMultiplier = 3.5, price = 5000, colorHex = "#2C3E50", icon = "🐉",
+            maxHp = 300, atk = 26, skillName = "Souffle ardent", skillMultiplier = 3.5, price = 5000, colorHex = "#2C3E50", icon = "🐉", range = 3,
         ),
     )
 

@@ -43,6 +43,13 @@ class BattleEngine(
             .filter { it.kind == TileKind.PLAYER }
             .map { it.unitIndex }
             .distinct()
+        val draggedIndex = board.tileAt(path.first())!!.unitIndex
+
+        // Déplacement effectif (drag & drop) : le perso déplacé arrive à la fin
+        // du chemin, les autres tuiles du chemin glissent d'une case en arrière.
+        for (i in 1 until path.size) {
+            board.swap(path[i - 1], path[i])
+        }
 
         // Cible : ennemi le plus entouré par le chemin, sinon le premier vivant
         val aliveEnemyCells = board.enemyCells().filter { enemies[board.tileAt(it)!!.unitIndex].isAlive }
@@ -68,7 +75,7 @@ class BattleEngine(
 
         // Compétence du perso déplacé si le chemin est long (4+ cases)
         if (path.size >= 4 && targetCell != null) {
-            val dragged = party[board.tileAt(path.first())!!.unitIndex]
+            val dragged = party[draggedIndex]
             val target = enemies[board.tileAt(targetCell)!!.unitIndex]
             if (dragged.isAlive && target.isAlive) {
                 val skillAmount = (dragged.def.atk * dragged.def.skillMultiplier).toInt()

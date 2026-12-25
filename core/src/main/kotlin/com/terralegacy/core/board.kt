@@ -15,6 +15,13 @@ class Board(val cols: Int = 6, val rows: Int = 8) {
     fun allCells(): List<Cell> =
         (0 until cols).flatMap { x -> (0 until rows).map { y -> Cell(x, y) } }
 
+    /** Échange le contenu de deux cases (déplacement le long du chemin). */
+    fun swap(a: Cell, b: Cell) {
+        val t = tiles[a.x][a.y]
+        tiles[a.x][a.y] = tiles[b.x][b.y]
+        tiles[b.x][b.y] = t
+    }
+
     fun playerCells(): List<Cell> =
         allCells().filter { tileAt(it)?.kind == TileKind.PLAYER }
 

@@ -50,7 +50,29 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     private val hpBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val hpPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+    private val zonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#E74C3C")
+        alpha = 90
+    }
+    private val zoneBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#E74C3C")
+        style = Paint.Style.STROKE
+        strokeWidth = 6f
+    }
     private val portraits = mutableMapOf<String, android.graphics.Bitmap?>()
+
+    // Timer de mouvement façon Terra Battle : 2 s de drag par tour, validation auto à 0
+    private var moveDeadlineMs = 0L
+    private var moveTimer: Runnable? = null
+
+    private fun submitCurrentPath() {
+        if (path.isNotEmpty()) {
+            val p = path.toList()
+            path.clear()
+            invalidate()
+            onPathSubmitted?.invoke(p)
+        }
+    }
 
     private fun portraitOf(id: String): android.graphics.Bitmap? {
         if (id !in portraits) {
@@ -124,6 +146,30 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
             canvas.drawRect(left + 6, barY, left + 6 + (size - 12) * ratio, barY + barH, hpPaint)
         }
 
+        // Zones d'attaque du perso déplacé (selon sa portée) surlignées en rouge
+        if (path.isNotEmpty()) {
+            val startTile = e.board.tileAt(path.first())
+            if (startTile?.kind == TileKind.PLAYER) {
+                val range = e.party[startTile.unitIndex].def.range
+                val end = path.last()
+                for (cell in e.board.enemyCells()) {
+                    val dist = maxOf(kotlin.math.abs(cell.x - end.x), kotlin.math.abs(cell.y - end.y))
+                    if (dist <= range) {
+                        val left = offX + cell.x * size
+                        val top = offY + cell.y * size
+                        canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, zonePaint)
+                        canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, zoneBorderPaint)
+                    }
+                }
+            }
+        }
+
+        // Compte à rebours du mouvement (2 s) en haut à droite
+        if (path.isNotEmpty()) {
+            val remaining = ((moveDeadlineMs - android.os.SystemClock.uptimeMillis()) / 1000f).coerceAtLeast(0f)
+            canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 90, offY - 10, orderPaint)
+        }
+
         // Chemin tracé : ligne blanche + numéros d'ordre
         for (i in 1 until path.size) {
             val a = path[i - 1]
@@ -146,6 +192,11 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
                 val cell = cellAt(event.x, event.y)
                 if (cell != null && e.board.tileAt(cell)?.kind == TileKind.PLAYER) {
                     path.add(cell)
+                    // Début du compte à rebours de mouvement (2 s, comme le Timer Gauge de Terra Battle)
+                    moveDeadlineMs = android.os.SystemClock.uptimeMillis() + 2000L
+                    moveTimer?.let { removeCallbacks(it) }
+                    moveTimer = Runnable { submitCurrentPath() }
+                    postDelayed(moveTimer, 2000L)
                     invalidate()
                 }
             }
@@ -161,11 +212,9 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (path.isNotEmpty()) {
-                    onPathSubmitted?.invoke(path.toList())
-                    path.clear()
-                    invalidate()
-                }
+                moveTimer?.let { removeCallbacks(it) }
+                moveTimer = null
+                submitCurrentPath()
             }
         }
         return true
