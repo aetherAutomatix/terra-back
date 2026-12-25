@@ -20,6 +20,7 @@ data class CharacterDef(
     val price: Int,
     val colorHex: String,
     val icon: String = "🙂",
+    val range: Int = 1,
 ) {
     val isStarter: Boolean get() = price == 0
 }
