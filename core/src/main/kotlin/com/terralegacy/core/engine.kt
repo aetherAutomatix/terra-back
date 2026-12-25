@@ -52,10 +52,13 @@ class BattleEngine(
         // les persos du chemin alignés avec un pincer (même ligne/colonne, sans ennemi
         // entre les deux) enchaînent à 66% de leur ATK.
         val pathPlayerCells = pathCells.filter { board.tileAt(it)?.kind == TileKind.PLAYER }
+        // Pincer façon Terra Battle : peu importe que l'allié ait bougé — toute unité
+        // alliée placée côté opposé de l'ennemi (après déplacement) participe au pincer.
+        val allPlayerCells = board.playerCells()
         for (enemyCell in board.enemyCells()) {
             val target = enemies[board.tileAt(enemyCell)!!.unitIndex]
             if (!target.isAlive) continue
-            val pincerCells = pincerOppositeCells(enemyCell, pathPlayerCells)
+            val pincerCells = pincerOppositeCells(enemyCell, allPlayerCells)
             if (pincerCells.isEmpty()) continue
             for (pincerCell in pincerCells) {
                 val unit = party[board.tileAt(pincerCell)!!.unitIndex]
@@ -125,14 +128,14 @@ class BattleEngine(
         return null
     }
 
-    /** Pincer : renvoie les cases du chemin situées sur deux côtés opposés de l'ennemi. */
-    private fun pincerOppositeCells(enemyCell: Cell, pathPlayerCells: List<Cell>): List<Cell> {
+    /** Pincer : renvoie les cases alliées situées sur deux côtés opposés de l'ennemi. */
+    private fun pincerOppositeCells(enemyCell: Cell, playerCells: List<Cell>): List<Cell> {
         val left = Cell(enemyCell.x - 1, enemyCell.y)
         val right = Cell(enemyCell.x + 1, enemyCell.y)
         val up = Cell(enemyCell.x, enemyCell.y - 1)
         val down = Cell(enemyCell.x, enemyCell.y + 1)
-        if (left in pathPlayerCells && right in pathPlayerCells) return listOf(left, right)
-        if (up in pathPlayerCells && down in pathPlayerCells) return listOf(up, down)
+        if (left in playerCells && right in playerCells) return listOf(left, right)
+        if (up in playerCells && down in playerCells) return listOf(up, down)
         return emptyList()
     }
 

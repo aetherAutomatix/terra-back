@@ -172,6 +172,10 @@ fun main() {
             if (!path.contains(left) || !path.contains(right)) continue
             val events = engine.submitPath(path)
             check(events.any { it.kind == EventKind.PINCER }, "pincer sur côtés opposés détecté (seed=$seed)")
+            // Un allié déjà placé côté opposé (sans bouger) doit aussi pincer
+            val engine2 = BattleEngine(partyOf(listOf("kael", "lyra", "morwen", "brutus", "sable", "aurelia")), enemyUnits(listOf("orc")), seed = seed)
+            val shortEvents = engine2.submitPath(listOf(left))
+            check(shortEvents.any { it.kind == EventKind.PINCER }, "pincer avec allié statique côté opposé (seed=$seed)")
             done = true
             break
         }
