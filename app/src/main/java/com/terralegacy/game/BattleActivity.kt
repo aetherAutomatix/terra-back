@@ -38,7 +38,7 @@ class BattleActivity : Activity() {
         logView = findViewById(R.id.battleLog)
         view.engine = engine
         view.onPathSubmitted = { submit(it) }
-        appendLog("Début du combat — tracez un chemin sur vos persos !")
+        appendLog("Début du combat — glisse un perso avec le doigt !")
         refreshPartyStatus()
         showHelp()
     }
@@ -47,7 +47,7 @@ class BattleActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Comment jouer ?")
             .setMessage(
-                "• Glisse le doigt depuis un de TES persos (bord blanc) pour le déplacer.\n" +
+                "• Glisse un de TES persos (bord blanc) : il suit ton doigt, sans tracé de chemin.\n" +
                 "• Tu peux passer par les cases vides et tes autres persos (ils swappent), jamais par les ennemis (bord rouge).\n" +
                 "• Chaque perso touché par le chemin attaque !\n" +
                 "• Les cases ROUGES sont à portée d'attaque du perso déplacé (selon sa portée).\n" +
