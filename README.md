@@ -7,7 +7,7 @@ recrutement avec les pièces des missions (pas de gacha), équipe de 5 max chois
 lancement, sauvegarde 100 % locale. Mise à jour OTA in-app via `update.json`.
 
 ## Téléchargement (APK)
-- Dernier APK : https://raw.githubusercontent.com/aetherAutomatix/terra-back/main/app-debug.apk
+- Dernier APK : https://raw.githubusercontent.com/aetherAutomatix/terra-back/main/terra-debug.apk
 - Manifeste OTA : https://raw.githubusercontent.com/aetherAutomatix/terra-back/main/update.json
 
 ## Build
