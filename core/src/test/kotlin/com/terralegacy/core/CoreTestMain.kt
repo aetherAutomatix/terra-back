@@ -194,6 +194,49 @@ fun main() {
         check(done2, "scénario de pincer par déplacement trouvé et testé")
     }
 
+    section("Poussée sur plusieurs cases (swap façon Terra Battle)")
+    run {
+        var done = false
+        for (seed in 1L..500L) {
+            val engine = BattleEngine(partyOf(listOf("kael", "lyra", "morwen")), enemyUnits(listOf("slime")), seed = seed)
+            val players = engine.board.playerCells()
+            var found = false
+            for (a in players) {
+                for (b in players) {
+                    if (a == b || !a.isAdjacentTo(b)) continue
+                    val dx = b.x - a.x
+                    val dy = b.y - a.y
+                    val path = mutableListOf(a, b)
+                    var cur = b
+                    while (path.size < 5) {
+                        val n = Cell(cur.x + dx, cur.y + dy)
+                        if (n.x !in 0 until engine.board.cols || n.y !in 0 until engine.board.rows) break
+                        val t = engine.board.tileAt(n)
+                        if (t?.kind == TileKind.ENEMY) break
+                        if (t != null) break
+                        path.add(n)
+                        cur = n
+                    }
+                    if (path.size < 4) continue
+                    val draggedIdx = engine.board.tileAt(a)!!.unitIndex
+                    val events = engine.submitPath(path)
+                    check(events.none { it.kind == EventKind.INVALID }, "chemin de poussée valide (seed=$seed)")
+                    val atStart = engine.board.tileAt(a)
+                    val atEnd = engine.board.tileAt(path.last())
+                    check(atStart?.kind == TileKind.PLAYER && atStart.unitIndex != draggedIdx,
+                        "le poussé prend la case de départ du pousseur (seed=$seed)")
+                    check(atEnd?.kind == TileKind.PLAYER && atEnd.unitIndex == draggedIdx,
+                        "le pousseur parcourt tout le chemin jusqu'à la fin (${path.size} cases, seed=$seed)")
+                    found = true
+                    break
+                }
+                if (found) break
+            }
+            if (found) { done = true; break }
+        }
+        check(done, "scénario de poussée multi-cases trouvé et testé")
+    }
+
     section("Combat complet simulé")
     run {
         val rng = Random(123)
