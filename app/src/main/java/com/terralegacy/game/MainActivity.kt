@@ -25,6 +25,9 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnParty).setOnClickListener {
             startActivity(Intent(this, PartyActivity::class.java))
         }
+        findViewById<Button>(R.id.btnBestiary).setOnClickListener {
+            startActivity(Intent(this, BestiaryActivity::class.java))
+        }
         findViewById<Button>(R.id.btnUpdate).setOnClickListener {
             UpdateChecker.check(this, manual = true)
         }
