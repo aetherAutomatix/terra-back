@@ -19,7 +19,26 @@ android {
         buildConfig = true
     }
 
+    // Signature OTA stable : si KEYSTORE_PATH est défini (CI via secrets), le build debug
+    // est signé avec cette clé, ce qui permet les mises à jour in-app d'une version à l'autre.
+    signingConfigs {
+        create("ota") {
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            if (ksPath != null) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (System.getenv("KEYSTORE_PATH") != null) {
+                signingConfig = signingConfigs.getByName("ota")
+            }
+        }
         release {
             isMinifyEnabled = false
         }
