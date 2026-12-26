@@ -37,8 +37,6 @@ class BattleEngine(
         val invalid = validatePath(path)
         if (invalid != null) return listOf(BattleEvent(EventKind.INVALID, message = invalid))
 
-        val events = mutableListOf<BattleEvent>()
-        val pathCells = path.toSet()
         val draggedIndex = board.tileAt(path.first())!!.unitIndex
 
         // Déplacement effectif (drag & drop) : le perso déplacé arrive à la fin
@@ -46,6 +44,24 @@ class BattleEngine(
         for (i in 1 until path.size) {
             board.swap(path[i - 1], path[i])
         }
+        return resolveTurn(draggedIndex, path.toSet(), path.size)
+    }
+
+    /**
+     * Nouveau modèle de déplacement (drag libre) : le plateau a DÉJÀ été muté en direct
+     * pendant le drag (swaps case par case). Ici on ne fait que valider puis résoudre le combat.
+     * [visitedCells] = cases traversées par le perso déplacé (il peut y repasser plusieurs fois),
+     * [stepCount] = nombre de pas effectués.
+     */
+    fun submitMove(draggedIndex: Int, visitedCells: Set<Cell>, stepCount: Int): List<BattleEvent> {
+        if (phase != BattlePhase.PLAYER_TURN) return listOf(BattleEvent(EventKind.INVALID, message = "Ce n'est pas votre tour"))
+        if (draggedIndex !in party.indices) return listOf(BattleEvent(EventKind.INVALID, message = "Perso invalide"))
+        if (!party[draggedIndex].isAlive) return listOf(BattleEvent(EventKind.INVALID, message = "Ce perso est K.O."))
+        return resolveTurn(draggedIndex, visitedCells, stepCount + 1)
+    }
+
+    private fun resolveTurn(draggedIndex: Int, pathCells: Set<Cell>, pathLength: Int): List<BattleEvent> {
+        val events = mutableListOf<BattleEvent>()
 
         // Attaques : UNIQUEMENT par pince (façon Terra Battle) — un ennemi encadré sur deux
         // côtés opposés par des persos du chemin subit les dégâts des deux pinçeurs ;
@@ -88,7 +104,7 @@ class BattleEngine(
         }
 
         // Compétence du perso déplacé si le chemin est long (4+ cases)
-        if (path.size >= 4) {
+        if (pathLength >= 4) {
             val dragged = party[draggedIndex]
             val aliveEnemyCells = board.enemyCells().filter { enemies[board.tileAt(it)!!.unitIndex].isAlive }
             val targetCell = aliveEnemyCells.maxByOrNull { cell ->

@@ -37,7 +37,13 @@ class BattleActivity : Activity() {
         view = findViewById(R.id.battleView)
         logView = findViewById(R.id.battleLog)
         view.engine = engine
-        view.onPathSubmitted = { submit(it) }
+        view.onMoveSubmitted = { dragged, cells, steps -> submit(dragged, cells, steps) }
+        view.onDebugLog = { appendLog(it) }
+        findViewById<android.widget.Button>(R.id.battleCopyLog).setOnClickListener {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("logs_combat", logLines.joinToString("\n")))
+            android.widget.Toast.makeText(this, "Logs copiés dans le presse-papiers !", android.widget.Toast.LENGTH_SHORT).show()
+        }
         appendLog("Début du combat — glisse un perso avec le doigt !")
         refreshPartyStatus()
         showHelp()
@@ -47,8 +53,9 @@ class BattleActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Comment jouer ?")
             .setMessage(
-                "• Glisse un de TES persos (bord blanc) : il suit ton doigt, sans tracé de chemin.\n" +
-                "• Tu peux passer par les cases vides et tes autres persos (ils swappent), jamais par les ennemis (bord rouge).\n" +
+                "• Glisse un de TES persos (bord blanc) : il suit ton doigt case par case, sans tracé de chemin.\n" +
+                "• Tu peux passer par les cases vides et tes autres persos (ils swappent de case avec toi), jamais par les ennemis (bord rouge).\n" +
+                "• Tu peux repasser plusieurs fois sur la même case pour déplacer les autres persos où tu veux.\n" +
                 "• Seul le PINCER inflige des dégâts : encadre un ennemi entre 2 de tes persos sur côtés opposés.\n" +
                 "• Les persos du chemin alignés avec un pincer enchaînent à 66% de leur ATK.\n" +
                 "• Les cases ROUGES sont à portée d'attaque du perso déplacé (selon sa portée).\n" +
@@ -60,8 +67,10 @@ class BattleActivity : Activity() {
             .show()
     }
 
-    private fun submit(path: List<com.terralegacy.core.Cell>) {
-        val events = engine.submitPath(path)
+    private fun submit(draggedIndex: Int, visitedCells: Set<com.terralegacy.core.Cell>, stepCount: Int) {
+        val dragged = engine.party[draggedIndex]
+        appendLog("➤ Déplacement soumis : ${dragged.def.name}, $stepCount pas, case finale ${fmtCell(cellOfPlayer(draggedIndex))}")
+        val events = engine.submitMove(draggedIndex, visitedCells, stepCount)
         for (event in events) {
             if (event.kind == EventKind.INVALID) appendLog("⚠ ${event.message}")
             else appendLog(event.message)
@@ -89,9 +98,18 @@ class BattleActivity : Activity() {
         findViewById<TextView>(R.id.battleTitle).text = "${Missions.byId(missionId)?.name} — Tour ${engine.turnCount}"
     }
 
+    private fun cellOfPlayer(index: Int): com.terralegacy.core.Cell? =
+        engine.board.allCells().firstOrNull { cell ->
+            val t = engine.board.tileAt(cell)
+            t != null && t.kind == com.terralegacy.core.TileKind.PLAYER && t.unitIndex == index
+        }
+
+    private fun fmtCell(c: com.terralegacy.core.Cell?): String =
+        if (c == null) "?" else "(${c.x},${c.y})"
+
     private fun appendLog(line: String) {
         logLines.add(line)
-        if (logLines.size > 60) logLines.removeAt(0)
+        if (logLines.size > 300) logLines.removeAt(0)
         logView.text = logLines.joinToString("\n")
     }
 }

@@ -13,18 +13,30 @@ import com.terralegacy.core.BattleUnit
 import com.terralegacy.core.Cell
 import com.terralegacy.core.TileKind
 
-/** Vue de la grille 6×8 (comme Terra Battle) : on trace un chemin en glissant sur ses persos. */
+/** Vue de la grille 6×8 (comme Terra Battle) : on glisse un perso de case en case avec le doigt. */
 class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     var engine: BattleEngine? = null
         set(value) {
             field = value
-            path.clear()
+            cancelDrag()
             invalidate()
         }
 
-    val path = mutableListOf<Cell>()
-    var onPathSubmitted: ((List<Cell>) -> Unit)? = null
+    /**
+     * Déplacement libre façon Terra Battle : le perso dragué suit le doigt case par case,
+     * on peut repasser plusieurs fois sur la même case, et chaque case alliée croisée
+     * swap immédiatement ses coordonnées avec le perso dragué. Les ennemis bloquent.
+     */
+    var draggedIndex: Int? = null
+        private set
+    var draggedCell: Cell? = null
+        private set
+    val visitedCells = mutableSetOf<Cell>()
+    var stepCount = 0
+        private set
+    var onMoveSubmitted: ((draggedIndex: Int, visitedCells: Set<Cell>, stepCount: Int) -> Unit)? = null
+    var onDebugLog: ((String) -> Unit)? = null
 
     private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -59,13 +71,21 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     private var moveDeadlineMs = 0L
     private var moveTimer: Runnable? = null
 
-    private fun submitCurrentPath() {
-        if (path.isNotEmpty()) {
-            val p = path.toList()
-            path.clear()
-            invalidate()
-            onPathSubmitted?.invoke(p)
-        }
+    private fun cancelDrag() {
+        draggedIndex = null
+        draggedCell = null
+        visitedCells.clear()
+        stepCount = 0
+    }
+
+    private fun submitCurrentMove() {
+        val d = draggedIndex ?: return
+        val cells = visitedCells.toSet()
+        val steps = stepCount
+        onDebugLog?.invoke("✔ Validation du déplacement : perso #$d, $steps pas, ${cells.size} cases visitées : ${cells.joinToString(" ") { "(${it.x},${it.y})" }}")
+        cancelDrag()
+        invalidate()
+        onMoveSubmitted?.invoke(d, cells, steps)
     }
 
     private fun portraitOf(id: String): android.graphics.Bitmap? {
@@ -105,19 +125,12 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
         val (size, offX, offY) = metrics()
         if (size <= 0f) return
 
-        // Pendant le drag : déplacement en direct (swap immédiat) — le perso déplacé
-        // rendu à la dernière case du chemin, les autres tuiles du chemin glissent d'une case
-        val renderPos = mutableMapOf<Cell, Cell>()
-        if (path.isNotEmpty()) {
-            renderPos[path.first()] = path.last()
-            for (i in 1 until path.size) renderPos[path[i]] = path[i - 1]
-        }
-
+        // Pendant le drag, le plateau est déjà muté en direct (swaps case par case) :
+        // chaque tuile est donc dessinée à sa vraie position courante.
         for (cell in e.board.allCells()) {
             val tile = e.board.tileAt(cell)
-            val drawCell = renderPos[cell] ?: cell
-            val left = offX + drawCell.x * size
-            val top = offY + drawCell.y * size
+            val left = offX + cell.x * size
+            val top = offY + cell.y * size
             if (tile == null) {
                 // case vide : fond sombre pour bien voir la grille
                 tilePaint.color = Color.parseColor("#1E1E24")
@@ -150,26 +163,25 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
         }
 
         // Zones d'attaque du perso déplacé (selon sa portée) surlignées en rouge
-        if (path.isNotEmpty()) {
-            val startTile = e.board.tileAt(path.first())
-            if (startTile?.kind == TileKind.PLAYER) {
-                val range = e.party[startTile.unitIndex].def.range
-                val end = path.last()
-                for (cell in e.board.enemyCells()) {
-                    val dist = maxOf(kotlin.math.abs(cell.x - end.x), kotlin.math.abs(cell.y - end.y))
-                    if (dist <= range) {
-                        val left = offX + cell.x * size
-                        val top = offY + cell.y * size
-                        canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, zonePaint)
-                        canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, zoneBorderPaint)
-                    }
+        val dragIdx = draggedIndex
+        val dragCell = draggedCell
+        if (dragIdx != null && dragCell != null) {
+            val range = e.party[dragIdx].def.range
+            val end = dragCell
+            for (cell in e.board.enemyCells()) {
+                val dist = maxOf(kotlin.math.abs(cell.x - end.x), kotlin.math.abs(cell.y - end.y))
+                if (dist <= range) {
+                    val left = offX + cell.x * size
+                    val top = offY + cell.y * size
+                    canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, zonePaint)
+                    canvas.drawRoundRect(RectF(left + 3, top + 3, left + size - 3, top + size - 3), 14f, 14f, zoneBorderPaint)
                 }
             }
         }
 
         // Compte à rebours du mouvement (4 s, comme le Timer Gauge de Terra Battle),
         // affiché dans le coin supérieur droit de la vue
-        if (path.isNotEmpty()) {
+        if (draggedIndex != null) {
             val remaining = ((moveDeadlineMs - android.os.SystemClock.uptimeMillis()) / 1000f).coerceAtLeast(0f)
             canvas.drawText("${"%.1f".format(remaining)}s", offX + e.board.cols * size - 100, offY + 40, orderPaint)
         }
@@ -179,25 +191,38 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
     }
 
     /**
-     * Prolonge le chemin jusqu'à [target] en ajoutant toutes les cases intermédiaires
-     * (drag rapide = tracé toujours continu et fluide), sans jamais passer sur un
-     * ennemi ni revisiter une case. Les alliés traversés swappent en direct.
+     * Avance le perso dragué d'une case vers [target] (drag rapide = rattrapage fluide,
+     * plusieurs cases par événement MOVE). On peut revisiter les cases, mais jamais
+     * entrer sur un ennemi. Si la case visée contient un allié, les deux swappent.
      */
-    private fun extendPathTo(target: Cell) {
+    private fun stepDragToward(target: Cell) {
         val e = engine ?: return
         var guard = 0
-        while (path.isNotEmpty() && path.last() != target && guard++ < 64) {
-            val last = path.last()
+        while (draggedCell != null && draggedCell != target && guard++ < 64) {
+            val cur = draggedCell!!
             val inBounds = { c: Cell -> c.x in 0 until e.board.cols && c.y in 0 until e.board.rows }
-            val free = { c: Cell -> inBounds(c) && e.board.tileAt(c)?.kind != TileKind.ENEMY && c !in path }
-            var next = Cell(last.x + Integer.signum(target.x - last.x), last.y + Integer.signum(target.y - last.y))
-            if (!free(next)) {
+            val passable = { c: Cell -> inBounds(c) && e.board.tileAt(c)?.kind != TileKind.ENEMY }
+            var next = Cell(cur.x + Integer.signum(target.x - cur.x), cur.y + Integer.signum(target.y - cur.y))
+            if (!passable(next)) {
                 next = listOf(
-                    Cell(last.x + Integer.signum(target.x - last.x), last.y),
-                    Cell(last.x, last.y + Integer.signum(target.y - last.y)),
-                ).firstOrNull { free(it) } ?: return
+                    Cell(cur.x + Integer.signum(target.x - cur.x), cur.y),
+                    Cell(cur.x, cur.y + Integer.signum(target.y - cur.y)),
+                ).firstOrNull { passable(it) } ?: run {
+                    onDebugLog?.invoke("⛔ MOVE vers (${target.x},${target.y}) bloqué (ennemi) — perso reste en (${cur.x},${cur.y})")
+                    return
+                }
             }
-            path.add(next)
+            val occupant = e.board.tileAt(next)
+            if (occupant != null && occupant.kind == TileKind.PLAYER) {
+                val ally = e.party[occupant.unitIndex]
+                onDebugLog?.invoke("🔄 SWAP perso #${draggedIndex} (${cur.x},${cur.y}) ↔ ${ally.def.name} (${next.x},${next.y})")
+            } else {
+                onDebugLog?.invoke("➡️ perso #${draggedIndex} : (${cur.x},${cur.y}) → (${next.x},${next.y})")
+            }
+            e.board.swap(cur, next)
+            draggedCell = next
+            visitedCells.add(next)
+            stepCount++
         }
     }
 
@@ -205,34 +230,34 @@ class BattleView(context: Context, attrs: AttributeSet?) : View(context, attrs) 
         val e = engine ?: return false
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                path.clear()
+                cancelDrag()
                 val cell = cellAt(event.x, event.y)
-                if (cell != null && e.board.tileAt(cell)?.kind == TileKind.PLAYER) {
-                    path.add(cell)
+                val tile = cell?.let { e.board.tileAt(it) }
+                if (cell != null && tile?.kind == TileKind.PLAYER) {
+                    draggedIndex = tile.unitIndex
+                    draggedCell = cell
+                    visitedCells.add(cell)
+                    stepCount = 0
+                    onDebugLog?.invoke("👆 DOWN sur ${e.party[tile.unitIndex].def.name} en (${cell.x},${cell.y}) — début du drag")
                     // Début du compte à rebours de mouvement (4 s, comme le Timer Gauge de Terra Battle)
                     moveDeadlineMs = android.os.SystemClock.uptimeMillis() + 4000L
                     moveTimer?.let { removeCallbacks(it) }
-                    moveTimer = Runnable { submitCurrentPath() }
+                    moveTimer = Runnable { submitCurrentMove() }
                     postDelayed(moveTimer, 4000L)
                     invalidate()
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 val cell = cellAt(event.x, event.y)
-                if (cell != null && cell != path.lastOrNull()) {
-                    if (cell in path) {
-                        // drag vers l'arrière = on annule les dernières cases (comme Terra Battle)
-                        while (path.last() != cell) path.removeAt(path.size - 1)
-                    } else {
-                        extendPathTo(cell)
-                    }
+                if (draggedCell != null && cell != null && cell != draggedCell) {
+                    stepDragToward(cell)
                     invalidate()
                 }
             }
             MotionEvent.ACTION_UP -> {
                 moveTimer?.let { removeCallbacks(it) }
                 moveTimer = null
-                submitCurrentPath()
+                submitCurrentMove()
             }
         }
         return true
