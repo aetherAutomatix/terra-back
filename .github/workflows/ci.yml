@@ -1,0 +1,44 @@
+name: CI (build APK)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Generate hero portraits
+        run: |
+          pip install pillow
+          python3 tools/gen_portraits.py
+
+      - name: Gradle build (assembleDebug)
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          gradle :app:assembleDebug --no-daemon
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terra-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
